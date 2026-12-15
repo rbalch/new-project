@@ -44,6 +44,25 @@ disagreement.
   taste; only the articulable, recurring middle earns a control. A refusal to write a
   brittle rule is worth more than coverage.
 
+## Running the workflow in Codex
+
+- Run the shared skills with `$name`, for example `$planner` and
+  `$orchestrate tasks/<slug>`. Use the Codex question tool for `AskUserQuestion`.
+- At each `Agent` dispatch, start a Codex subagent with the instructions from
+  `.claude/agents/<role>.md` and the task brief. Use the session model and omit
+  Claude model pins and overrides. Give each agent the role's file and command
+  limits in its brief. Send fix rounds to the same agent when available.
+- For a dispatch that calls for worktree isolation, create a Git worktree under
+  `.claude/worktrees/` on a fresh named branch at the base named in the skill.
+  Give the agent the absolute worktree path, branch, starting commit, and absolute
+  path to the task file in the root checkout. Tell the builder to skip the initial
+  `git reset --hard` in both `orchestrate` and `pr-feedback`. Have it verify its
+  working directory, branch, and starting commit before setup. Set the command
+  working directory and use absolute edit paths in the assigned worktree. Keep
+  resets out of the root checkout.
+- Run the code review in the builder's worktree and the boundary review in a
+  separate detached worktree at the reviewed commit.
+
 ## How work gets done here
 
 Two skills, in order. **`planner`** turns a conversation into a spec and task files.
@@ -185,8 +204,8 @@ change was made.
   decides, or when the choice spends money, reaches people outside the team, or cannot be undone. Ask
   as multiple choice: one question per fork, two to four options, each with a one-line
   tradeoff, the recommended one first and labelled "(Recommended)", and say what makes it
-  close. In Claude Code that is the `AskUserQuestion` tool; batch every open fork in one
-  call.
+  close. Batch every open fork in one call with the question tool
+  (`AskUserQuestion` in Claude Code).
 - **Report every choice made alone.** The recap and the PR body each carry a *Choices
   made* list, one line per choice, citing the preference it followed if any. A preference
   that keeps producing choices the human reverses is wrong; rewrite it.

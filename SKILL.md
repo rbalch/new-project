@@ -1,22 +1,22 @@
 ---
 name: new-project
-description: Scaffold a new project directory with a standardized devcontainer, compose, Dockerfile, Makefile, pyproject.toml, the planner → task files → orchestrate flow (worktree per task, acceptance tests first, two reviewers, squashed PR to develop), and the ledger governance harness (decisions, controls, generated rule view). Copies template files from assets/ and substitutes {variable} placeholders with user-provided values.
+description: Scaffold a new project directory with a standard devcontainer, Compose file, Dockerfile, Makefile, and pyproject.toml. Set up the planner and orchestrate skills for task worktrees, acceptance tests first, two reviewers, and squashed task PRs into an epic. Include governance decisions, controls, and a generated rule view. Copy templates from assets/ and fill their placeholders.
 user-invocable: true
 command: new-project
 ---
 
 # New Project Scaffold
 
-Scaffold a new project directory from the templates in `~/.claude/skills/new-project/assets/`.
+Scaffold a new project directory from the `assets/` directory beside this installed `SKILL.md`.
 
-The scaffold is two layers:
+The scaffold has three parts.
 
 - **The dev environment** — devcontainer, compose, Dockerfile, Makefile, pyproject.
 - **The task flow** — the `planner` skill (conversation → spec + task files), the
   `orchestrate` skill (task file → task-critic → worktree → acceptance tests first →
-  build → two reviews → one squashed PR to `develop`), and the agents they dispatch.
-  Task status is never stored: `make tasks` derives it from PR state (see "Task
-  tracking" at the bottom).
+  build → two reviews → one squashed commit per task PR), and the agents they dispatch.
+  Task PRs land on the epic branch, then a landing PR brings the epic into `develop`.
+  `make tasks` derives task status from PR state.
 - **The ledger governance harness** — decisions, executable controls, a generated rule
   view, the integrity check, and its tests. See "What the harness is" at the bottom.
 
@@ -37,8 +37,8 @@ in f-strings and format calls; leave them alone.
 
 ### 1. Parse project name
 
-The project name comes from the skill argument. Example: `/new-project my-api` →
-`project_name = my-api`.
+Pass the project name as the skill argument. For `my-api`, run
+`$new-project my-api` in Codex or `/new-project my-api` in Claude Code.
 
 If no argument was provided, ask the user for the project name before proceeding.
 
@@ -63,11 +63,13 @@ whether to proceed before writing anything.
 
 ### 4. Copy and substitute
 
-Copy every file from `~/.claude/skills/new-project/assets/` into the destination
-directory, preserving the directory structure. Include dotfiles and dot-directories —
-`.claude/`, `.devcontainer/`, `.github/`, `.editorconfig`, `.envrc`, `.gitignore`, `.nix/`,
-`.mcp.json` are all easy to miss with a naive glob. Skip caches (`__pycache__/`, `.ruff_cache/`,
-`.pytest_cache/`, `.venv/`) if any are lying around in `assets/`.
+Copy every file from `assets/` into the destination. Preserve the directory structure
+and include dotfiles and dot-directories. Skip `__pycache__/`, `.ruff_cache/`,
+`.pytest_cache/`, and `.venv/`.
+
+Preserve the relative symlink at `.agents/skills` so Codex can load the five project
+skills. Keep both clients' files regardless of which client runs this skill.
+Claude Code reads `AGENTS.md` through the import in `CLAUDE.md`.
 
 Replace each placeholder in file **contents**. Two paths also carry a placeholder in
 their **name** and must be renamed:
@@ -75,9 +77,11 @@ their **name** and must be renamed:
 - `{project_name}.code-workspace` → e.g. `my-api.code-workspace`
 - `src/{package_name}/` → e.g. `src/my_api/`
 
-Full manifest:
+Full manifest
 
 ```
+.agents/skills -> ../.claude/skills
+.codex/config.toml
 .claude/settings.json
 .claude/agents/builder.md
 .claude/agents/boundary-reviewer.md
@@ -127,6 +131,7 @@ env.example
 .gitignore
 .mcp.json
 AGENTS.md
+CLAUDE.md
 compose.yaml
 dev.Dockerfile
 Makefile
@@ -135,13 +140,23 @@ README.md
 {project_name}.code-workspace
 ```
 
-### 5. Install and verify the gate
+### 5. Fill in AGENTS.md and verify the project
 
-The harness ships green. Prove it before handing over:
+Offer to fill in the project overview, architectural shape, Always and Never lists,
+and working context in `AGENTS.md` from what the user has told you. If they decline,
+leave the TODOs and point out what remains. Keep the shared workflow instructions
+in place. Both clients read this file, and every worktree needs the same copy.
+
+Check the skill link and run the project checks before the first commit.
 
 ```bash
 cd {project_name}
+test "$(readlink .agents/skills)" = ../.claude/skills || exit 1
+for skill in planner orchestrate pr-feedback ledger-ops finding-triage; do
+  test -f ".agents/skills/$skill/SKILL.md" || exit 1
+done
 uv sync
+make views
 make check     # must exit 0
 ```
 
@@ -157,13 +172,15 @@ terminal for `gh auth login`. Mention them in the hand-off instead — see step 
 ### 6. Git setup
 
 ```bash
-cd {project_name}
+# Stay in the project directory from step 5.
 git init
 # The Nix layer is personal: keep it out of every commit without naming it in .gitignore.
 # (.envrc and .envrc.local are already caught by .gitignore's *.env*.)
 printf '%s\n' '.nix/' '.direnv/' >> .git/info/exclude
 git checkout -b main
 git add .
+git ls-files --error-unmatch AGENTS.md CLAUDE.md .agents/skills .codex/config.toml \
+  .claude/settings.json .claude/skills .claude/agents .mcp.json || exit 1
 git commit -m "chore: initial project scaffold"
 git checkout -b develop
 ```
@@ -177,15 +194,7 @@ for compose, `jq`), plus anything the user named for their stack. Ask if unsure;
 if nix and direnv are installed, run `direnv allow` and `direnv exec . make check` to
 prove the shell works. The flake never shows up in `git status`; that is intended.
 
-### 7. Fill in AGENTS.md, then confirm
-
-`AGENTS.md` ships with `<!-- TODO -->` markers in four sections: the opening paragraph,
-"Architectural shape", "Always" / "Never", and "Working context". Those are the parts no
-template can supply and the parts that make the file worth having.
-
-Offer to fill them in now from what the user has told you about the project. If they
-decline, leave the markers — but say plainly that an unfilled `AGENTS.md` is the one
-piece of this scaffold that does nothing until it is written.
+### 7. Confirm setup
 
 Then report: the directory path, files written, variables substituted, `make check`
 result, and git branches. Keep it concise.
@@ -197,15 +206,18 @@ make build
 make init KEY=~/.ssh/your-github-key   # KEY only needed the first time on a machine
 ```
 
-`make init` creates the shared `dev-ssh` / `dev-gh` volumes, installs the key, verifies
-GitHub, runs `gh auth login`, and builds the code graph. Say that Claude Code needs a
-restart afterwards to pick up the codegraph MCP server declared in `.mcp.json`.
+`make init` creates the shared `dev-ssh` and `dev-gh` volumes, installs the key,
+verifies GitHub access, runs `gh auth login`, and builds the code graph.
+Tell the user to open the project in either client where `codegraph` is on PATH.
+Codex reads `.codex/config.toml` after project trust. Restart Claude Code to load
+`.mcp.json` and approve the project server when prompted.
 
-Then name the first real command: `/planner`, run from `develop`, which produces the
-task files that `/orchestrate` consumes. Mention that the repo needs a GitHub remote
-before `/orchestrate` runs, since it opens PRs. Stacked task PRs merge bottom-up;
-each is one commit, so rebase-merge or squash both work, and orchestrate restacks the
-rest on its next run.
+Tell the user to set up the GitHub remote and push `develop` before planning.
+From `develop`, `$planner` in Codex or `/planner` in Claude Code writes the spec
+and task files. Once the spec PR merges into `develop`, the user can run
+`$orchestrate` or `/orchestrate` from `develop`.
+Orchestrate merges stacked task PRs into the epic from the bottom up and opens
+a landing PR from the epic to `develop` for the user to merge.
 
 ## What the harness is
 
@@ -253,6 +265,4 @@ plans share one, since the PR title is the only thing that ties a PR to its plan
 
 This works because orchestrate titles every PR `<id>: <title>`, so the title is the join
 key. The orchestrator runs `make tasks` at batch start to pick the next `ready` task and
-again after each PR. Nobody edits a task file to move it; a human merging the PR is what
-closes it. The old stored `status:` field went stale every time, because the merge
-happens after the orchestrator has stopped.
+again after each PR. Merging a task PR marks the task done.

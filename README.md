@@ -1,45 +1,45 @@
 # new-project
 
-A [Claude Code](https://claude.com/claude-code) skill that scaffolds a Python project
-with a devcontainer, a `make check` gate, a planner → task files → orchestrator flow
-that lands one reviewed, squashed PR per task on an epic branch, and a governance harness that turns
-recurring review findings into CI-enforced rules.
-
-Run `/new-project my-api` and you get a directory that builds, lints, type-checks,
-tests, and refuses to let an agent quietly change the rules it works under.
+A skill for Claude Code and Codex that sets up a Python project with a
+devcontainer and `make check`. The workflow lands one reviewed, squashed PR
+per task on an epic branch. CI enforces project rules drawn from recurring
+review findings.
 
 ## Install
 
+Clone into the skill directory for the client you use.
+
 ```bash
+# Claude Code
 git clone git@github.com:rbalch/new-project.git ~/.claude/skills/new-project
+
+# Codex
+git clone git@github.com:rbalch/new-project.git ~/.codex/skills/new-project
 ```
 
-Claude Code picks it up on the next session. Verify with `/new-project` — it should
-appear in the skill list.
+Start a new session after installing.
 
 ## Use
 
 ```
-/new-project my-api
+Claude Code  /new-project my-api
+Codex        $new-project my-api
 ```
 
-The skill asks for the package name, the container name, and a GCP project id, then
-writes `./my-api`, runs `uv sync`, verifies `make check` exits 0, and initializes git
-with `main` and `develop` branches. It then fills the local Nix flake (see
-[Nix](#nix)).
-
-It finishes by offering to fill in the four `<!-- TODO -->` sections of `AGENTS.md`.
-Those are the parts no template can supply — what the project is, its architectural
-shape, its Always/Never lists, and the working context. An unfilled `AGENTS.md` is the
-one piece of the scaffold that does nothing until it is written.
+The skill asks for the package name, container name, and Google Cloud project ID.
+It writes `./my-api` and offers to fill in the project details in `AGENTS.md`.
+It runs `uv sync` and `make views`, then verifies `make check`
+passes. It creates the `main` and `develop` branches and fills in the local
+[Nix flake](#nix).
 
 ## What you get
 
 ```
 my-api/
-├── AGENTS.md                   the hand-written agent contract
+├── AGENTS.md                   project rules and Codex role instructions
+├── CLAUDE.md                   imports AGENTS.md for Claude Code
 ├── Makefile                    make check is the single gate
-├── pyproject.toml              ruff (B/I/RUF/UP), ty, pytest, all pinned
+├── pyproject.toml              ruff (B/I/RUF/UP), ty, pytest
 ├── compose.yaml                dev container
 ├── env.example                 template for .env; every variable, placeholder values only
 ├── .envrc                      direnv: loads the flake, .env, .envrc.local (ignored by git)
@@ -50,6 +50,9 @@ my-api/
 ├── .claude/
 │   ├── agents/                 task-critic · builder · reviewer · boundary-reviewer · control-author · thread-judge
 │   └── skills/                 planner · orchestrate · pr-feedback · ledger-ops · finding-triage
+├── .agents/skills -> ../.claude/skills
+├── .codex/config.toml          CodeGraph MCP settings for Codex
+├── .mcp.json                   CodeGraph MCP settings for Claude Code
 ├── tasks/                      README.md is the task file format; tasks/<slug>/ is untracked, the PR keeps the brief
 ├── scripts/task-status.py      make tasks — status derived from PR state, never stored
 ├── build/                      GENERATED, ignored: make ledger and make preferences write here
@@ -68,8 +71,19 @@ my-api/
 │   │   └── runs/               YYYY-MM-DD-<slug>.md, one file per orchestrator run
 │   └── preferences/            P-MMDD-<slug>.md, how the human decides; starts empty
 ├── src/my_api/
-└── tests/governance/           95 tests covering the harness itself
+└── tests/governance/           tests covering the harness
 ```
+
+Both clients use the same project skills and role files. Claude Code imports
+`AGENTS.md` through `CLAUDE.md`. Codex finds the skills through `.agents/skills`
+and follows `AGENTS.md` to start subagents using the role files in `.claude/agents/`.
+
+Open the generated repo in Codex and trust it to load `.codex/config.toml`. Put
+`codegraph` on the `PATH` of the process that runs Codex or Claude Code. The
+devcontainer already includes CodeGraph and both clients. If you use the
+container, run `make build` then `make init KEY=~/.ssh/your-github-key` on the host.
+`make init` sets up GitHub credentials and indexes the repo inside the container.
+Follow the generated README for setup details.
 
 ## The harness
 
@@ -159,13 +173,23 @@ where it belongs: a human looks at the diff and decides.
 
 ## The task flow
 
+Add a GitHub remote named `origin` and push `develop` before running the planner
+from `develop`.
+
+| Step | Claude Code | Codex |
+|---|---|---|
+| Plan | `/planner` | `$planner` |
+| Build and review tasks | `/orchestrate tasks/<slug>` | `$orchestrate tasks/<slug>` |
+| Handle PR feedback | `/pr-feedback` | `$pr-feedback` |
+
 ```
-/planner                    you + the planner until the plan is agreed
+planner                     you + the planner until the plan is agreed
    └─▶ docs/specs/<slug>.md · tasks/<slug>/<PREFIX>-NN-*.md · docs/adr/ if alternatives were rejected
+spec PR                     spec and any ADR → develop; the human approves
 
-epic-<slug>                 one epic branch per spec, cut from develop
+epic-<slug>                 cut from develop after the spec PR merges
 
-/orchestrate tasks/<slug>   per task, in dependency order:
+orchestrate tasks/<slug>    per task, in dependency order:
    builder (own worktree)   codegraph init → acceptance tests committed RED → implement GREEN
    boundary-reviewer        live rules + architectural seams
    reviewer                 checks out the red commit, confirms green at HEAD, then correctness
@@ -189,12 +213,14 @@ Every task also has a **Try it**: steps a person runs on the branch, with the ou
 should see. The builder runs them red then green, the reviewer re-runs them, and the PR
 opens with them. Green tests with a failing Try it is not done.
 
-Each spec gets one epic branch. Task PRs target it, one squashed commit each. A task
+The planner opens a spec PR and shares its link with you. Task files stay local.
+Once the spec PR merges, the orchestrator creates the epic branch. Task PRs target
+it, one squashed commit each. A task
 that depends on an open task branches off that task's reviewed branch and its PR targets
 that branch. The orchestrator merges each PR into the epic once it is reviewed, CI is
 green and Copilot is handled. The epic lands on `develop` through one landing PR, always
 at spec end and sooner if it grows (about 4 to 10 merged PRs is the guide). Landing PRs
-are the only PRs a human approves, reviewed for blockers.
+go to a human for blocker review.
 
 When Copilot reviews, the `pr-feedback` skill takes over. A `thread-judge` agent reads
 each open thread per PR, reproduces the claim, and recommends fix, decline or
@@ -226,7 +252,7 @@ teaches everyone to route around the harness.
 
 ## Requirements
 
-Claude Code, plus one of:
+Use Claude Code or Codex, with one of these setups.
 
 - Docker and `uv`, or
 - Nix and direnv, which supply `uv`, Python 3.13 and the rest.
@@ -260,7 +286,7 @@ template itself. Run `direnv allow` once.
 ## Layout of this repo
 
 ```
-SKILL.md     the skill definition Claude Code reads
+SKILL.md     the skill definition Claude Code and Codex read
 assets/      the template tree, copied verbatim with {placeholder} substitution
 .nix/        flake for working on this repo (committed; scaffolds get their own copy from assets/)
 .envrc       loads that flake through direnv

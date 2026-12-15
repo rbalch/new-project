@@ -230,18 +230,21 @@ in the brief.
 
 ## 1. Builder dispatch
 
-`Agent` tool, `subagent_type: builder`, **`isolation: "worktree"`**; its own `model:` pin
-(Sonnet) decides. The worktree is created for you under `.claude/worktrees/` and branches from
-your current HEAD, `develop`, so the brief always names the base and the builder's first
-command is `git reset --hard <base>`, before `codegraph init`. The base is
-`origin/epic-<slug>`, fetched just before (a fix to a landing PR included); for a
-stacked task, the branch it stacks on. Reuse the same builder via
-`SendMessage` for fix rounds; its context is warm and the worktree is already set up.
+Name the base in every brief. Fetch `origin/epic-<slug>` just before dispatch
+and use it even for a landing PR fix. For a stacked task, use the branch it stacks on.
+
+- In Codex, follow the worktree steps in `AGENTS.md`. Create a fresh branch at
+  the base and have the builder verify HEAD in place of the initial reset.
+- In Claude Code, use `Agent` with `subagent_type: builder` and `isolation: "worktree"`.
+  Keep the builder's Sonnet pin. Claude Code branches from `develop`, so have the
+  builder reset the fresh worktree to the named base as described in `builder.md`.
+
+Reuse the same builder for fix rounds (`SendMessage` in Claude Code).
 
 The brief is the task file's **absolute path in the root checkout** (`tasks/` is
 untracked, so it is not in any worktree; every agent reads it from the root), plus:
 
-- **Worktree setup**: `git reset --hard <base>` first. Then
+- **Worktree setup** follows `builder.md` for the active client. Then
   `codegraph init` if codegraph is installed, so the graph reflects the tree being edited, then `uv sync`. Report the worktree path in the return; you need it for the
   reviewers.
 - **Acceptance tests first.** Turn every runnable acceptance criterion in the task into

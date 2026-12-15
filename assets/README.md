@@ -4,8 +4,26 @@
 
 ## Development
 
-All work happens inside the devcontainer. `uv` manages dependencies and the Python
-toolchain itself — the image ships no system Python.
+Run the project in the devcontainer or use `uv` on the host. `uv` manages Python
+and project dependencies. The devcontainer includes Claude Code, Codex, and
+CodeGraph.
+
+### Agent setup
+
+Claude Code imports the project instructions from `AGENTS.md` through `CLAUDE.md`.
+It loads CodeGraph settings from `.mcp.json`. Restart Claude Code after you set
+up CodeGraph.
+
+Open the repo in Codex and trust it to load the CodeGraph settings from
+`.codex/config.toml`. Codex finds project skills through `.agents/skills`, a
+relative symlink to `../.claude/skills`. `AGENTS.md` tells it how to start
+subagents with the role instructions in `.claude/agents/`.
+
+Keep `codegraph` on the `PATH` of the process running Claude Code or Codex.
+`make init` indexes the repo with CodeGraph inside the container. If you work
+on the host, install CodeGraph there and run `codegraph init` from the repo.
+Compose mounts your Claude Code settings. If you run Codex inside the
+container, set up Codex sign-in there.
 
 ### Container credentials
 
@@ -16,9 +34,10 @@ They are not bind mounts of your host dotfiles on purpose. A host ssh config is 
 symlink to a path that does not exist inside the container, and a bind mount would hand
 the container every key you own rather than the one you meant to give it.
 
-Run this on the host after the first `make build`:
+Run these commands on the host to build the image and set up the container.
 
 ```bash
+make build
 make init KEY=~/.ssh/your-github-key
 ```
 
@@ -35,22 +54,25 @@ inside the container, or remove the volume and set it up again.
 
 ### Updating tools
 
-Every CLI installs under `$HOME`, so updating one needs no rebuild and no sudo:
+Run these commands inside the container to update the tools without sudo.
 
 ```bash
-npm update -g @colbymchenry/codegraph
+npm update -g @colbymchenry/codegraph @openai/codex
 claude update
-uv self update
 ```
 
-Those updates live in the container layer, not a volume — a rebuild resets them to the
-versions pinned in `dev.Dockerfile`.
+Those updates live in the container layer. Recreating the container restores
+the versions from the image. To update `uv`, change its image tag in
+`dev.Dockerfile` and rebuild.
 
 ### Commands
 
+For a fresh host checkout, run `uv sync`. Run `make views` before `make check`
+when you change a governance decision.
+
 ```bash
-make check       # the single gate: controls → views --check → governance → tests
 make views       # regenerate governance/views/RULES.md + registry.json
+make check       # controls, view freshness, governance, ledger entries, and tests
 make governance  # integrity + drift check
 make controls    # every controls/fitness/*.py, plus ruff and ty
 make test        # pytest
@@ -58,15 +80,28 @@ make test        # pytest
 
 ## How work gets done
 
-```
-/planner                 plan with the agent → docs/specs/, tasks/<slug>/, docs/adr/ if earned
-/orchestrate tasks/<slug>  each task: worktree → acceptance tests first → build → two reviews
-                         → one squashed commit → PR to develop → findings triaged into the ledger
-```
+Add a GitHub remote named `origin` and push `develop` before running the planner
+from `develop`.
 
-Branches: `main` and `develop`. Agents open PRs to `develop`, one per task. `develop` to
-`main` is yours. The task file format is in `tasks/README.md`; the whole loop is in
-`AGENTS.md`.
+| Step | Claude Code | Codex |
+|---|---|---|
+| Plan | `/planner` | `$planner` |
+| Build and review tasks | `/orchestrate tasks/<slug>` | `$orchestrate tasks/<slug>` |
+| Handle PR feedback | `/pr-feedback` | `$pr-feedback` |
+
+The planner writes a spec in `docs/specs/` and task files in `tasks/<slug>/`.
+It opens a PR to `develop` with the spec and any design decision record, then
+gives you the link for review. The task files stay local. After you approve and
+merge the spec PR, the orchestrator creates `epic-<slug>` from `develop`.
+It builds each task in its own worktree, starts with acceptance tests, sends
+the changes to two reviewers, and logs findings in the ledger.
+
+Each task PR has one squashed commit. Task PRs target the epic or stack on an
+open dependency. The orchestrator merges them into the epic once review, CI,
+and Copilot feedback are complete. You approve the landing PR from the epic
+to `develop`. You also own the PR from `develop` to `main`.
+
+See `tasks/README.md` for the task format and `AGENTS.md` for the full workflow.
 
 ## Governance
 
