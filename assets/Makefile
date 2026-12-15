@@ -48,7 +48,7 @@ init: ## First-run setup: credential volumes, ssh key, gh login, code graph (run
 	@docker compose exec -T dev codegraph init
 	@echo "codegraph  indexed"
 	@echo
-	@echo "Setup complete. Restart Claude Code so it picks up the codegraph MCP server."
+	@echo "Setup complete. Open the project in Codex or restart Claude Code to load CodeGraph."
 
 sync: ## Sync uv dependencies
 	uv sync

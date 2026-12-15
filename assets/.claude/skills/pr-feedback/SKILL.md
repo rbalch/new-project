@@ -235,8 +235,9 @@ worktree and the landing in step 4 serialises them.
 original builder is gone, and the named worktree must not be edited by a subagent,
 so this is a fresh one. Its brief:
 
-- First command: `git reset --hard <pr-branch>`, then `codegraph init` if installed,
-  then `uv sync`. Report the worktree path and branch.
+- Use `<pr-branch>` as the base for the worktree setup in `builder.md`. In Codex,
+  create the fresh branch at that commit and have the builder verify HEAD.
+  Report the worktree path and branch.
 - The numbered list of agreed threads: Copilot's claim in its own words, your
   reproduction command and its output, the required fix shape, and how to re-verify.
 - **A failing test first, per thread**, the same discipline as acceptance tests: commit

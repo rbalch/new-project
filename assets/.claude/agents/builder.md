@@ -13,13 +13,23 @@ freely and small.
 
 ## Worktree setup — first, before reading anything
 
-You were spawned with worktree isolation: your working directory is a fresh checkout
-under `.claude/worktrees/`, on its own branch off the orchestrator's `develop`. Your brief
-names the base you build on, the spec's epic branch or a stacked task's branch. Two things
-are missing from it and both are yours to fix before you start:
+For a merge or rebase conflict, verify the assigned worktree path and the
+operation in progress with `git status`. Resolve the named conflict there.
+Skip fresh setup and never reset or switch branches during the operation.
+
+For a new build, work only in your fresh worktree under `.claude/worktrees/`.
+Check its path and branch before setup. Never reset the root checkout.
+
+- **Codex** starts the new branch at the requested base. Verify that `git rev-parse HEAD`
+  matches the starting commit in the brief. Stop on any mismatch. Skip the initial
+  reset in `orchestrate` and `pr-feedback`.
+- **Claude Code** creates the worktree from the orchestrator's HEAD. In that fresh
+  worktree only, run `git reset --hard <base>` using the epic, stacked branch, or
+  PR branch from the brief.
+
+Then run these commands in your worktree.
 
 ```bash
-git reset --hard <base>   # the base your brief names: origin/epic-<slug>, or a stacked task's branch
 pwd                 # record this; the orchestrator needs the path for the reviewers
 command -v codegraph >/dev/null && codegraph init   # per-checkout graph; skipped where codegraph is not installed
 uv sync             # the venv is per-checkout too

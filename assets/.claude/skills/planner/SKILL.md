@@ -170,9 +170,9 @@ still here, so fixing a defect now costs a question, not a stop in `/orchestrate
 ## 4. The ADR — only when earned
 
 Write one only if the conversation chose between real alternatives that a future reader
-would plausibly re-litigate. Use the `creating-adrs` skill and its MADR format, into
-`docs/adr/`. A plan that had one obvious approach produces no ADR, and that is the
-common case.
+would plausibly re-litigate. Write it in `docs/adr/` using the `creating-adrs` skill if available.
+Otherwise record the context, options, decision, reasons, and consequences in
+Markdown. Skip the ADR when the plan had one obvious approach.
 
 An ADR records a design choice. It is **not** a governance decision: it has no control,
 it is not enforced, and it never appears in `RULES.md`. If the conversation concluded
